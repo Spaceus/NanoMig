@@ -163,6 +163,8 @@ architecture logic of TG68K_ALU is
 	signal inmux1				: std_logic_vector(39 downto 0);
 	signal inmux2				: std_logic_vector(39 downto 0);
 	signal inmux3				: std_logic_vector(31 downto 0);
+	signal bf_onehot			: unsigned(7 downto 0);
+	signal bf_fine				: unsigned(46 downto 0);
 	signal shifted_bitmask	: std_logic_vector(39 downto 0);
 	signal bitmaskmux0		: std_logic_vector(37 downto 0);
 	signal bitmaskmux1		: std_logic_vector(35 downto 0);
@@ -191,6 +193,10 @@ architecture logic of TG68K_ALU is
 	signal hot_msb				: std_logic_vector(33 downto 0);
 	signal vector				: std_logic_vector(32 downto 0);
 	signal result_bs			: std_logic_vector(65 downto 0);
+	-- barrel shifter split in a fine shift (0..15) done as a multiply by a
+	-- one-hot factor, so it maps to a dsp block, and a coarse shift (0/16/32/48)
+	signal bs_onehot			: unsigned(15 downto 0);
+	signal bs_fine				: unsigned(48 downto 0);
 	signal bit_nr				: std_logic_vector(5 downto 0);
 	signal bit_msb				: std_logic_vector(5 downto 0);
 	signal bs_shift			: std_logic_vector(5 downto 0);
@@ -443,7 +449,7 @@ PROCESS (clk, exe_opcode, OP1out, OP2out, reg_QB, one_bit_in, bchg, bset, bit_Nu
 -- Bit Field
 -----------------------------------------------------------------------------	
 
-PROCESS (clk, mux, mask, bitnr, bf_ins, bf_bchg, bf_bset, bf_exts, bf_shift, inmux0, inmux1, inmux2, inmux3, bf_set2, OP1out, OP2out, 
+PROCESS (clk, mux, mask, bitnr, bf_ins, bf_bchg, bf_bset, bf_exts, bf_shift, bf_fine, inmux2, inmux3, bf_set2, OP1out, OP2out, 
 			result_tmp, bf_ext_in, mask_not_zero, exec, shift, datareg, bf_NFlag, result, reg_QB, unshifted_bitmask, bf_d32, bf_s32, 
 			shifted_bitmask, bf_loffset, bitmaskmux0, bitmaskmux1, bitmaskmux2, bitmaskmux3, bf_width)
 	BEGIN
@@ -547,21 +553,11 @@ PROCESS (clk, mux, mask, bitnr, bf_ins, bf_bchg, bf_bset, bf_exts, bf_shift, inm
 			shift(39 downto 32) <= OP2out(7 downto 0);
 		END IF;
 			
-		IF bf_shift(0)='1' THEN 
-			inmux0 <= shift(0)&shift(39 downto 1);
-		ELSE	
-			inmux0 <= shift;
-		END IF;
-		IF bf_shift(1)='1' THEN 
-			inmux1 <= inmux0(1 downto 0)&inmux0(39 downto 2);
-		ELSE
-			inmux1 <= inmux0;
-		END IF;
-		IF bf_shift(2)='1' THEN 
-			inmux2 <= inmux1(3 downto 0)&inmux1(39 downto 4);
-		ELSE	
-			inmux2 <= inmux1;
-		END IF;
+		-- rotate right by bf_shift(2:0) on the 40 bit ring. Only bits 31:0 are
+		-- used below and i+k never wraps for them, so inmux2(i) = shift(i+k).
+		-- done in a dsp block as a multiply, see bf_fine
+		inmux2(31 downto 0) <= std_logic_vector(bf_fine(38 downto 7));
+		inmux2(39 downto 32) <= (others => '0');
 		IF bf_shift(3)='1' THEN 
 			inmux3 <= inmux2(7 downto 0)&inmux2(31 downto 8);
 		ELSE	
@@ -947,9 +943,37 @@ process (OP1out, OP2out, opcode, bit_nr, bit_msb, bs_shift, bs_shift_mod, ring, 
 				END IF;
 			WHEN OTHERS => NULL;
 		END CASE;
-		result_bs <= std_logic_vector(unsigned('0'&X"00000000"&vector) sll to_integer(unsigned(bit_nr(5 downto 0)))); 
+--		result_bs <= std_logic_vector(unsigned('0'&X"00000000"&vector) sll to_integer(unsigned(bit_nr(5 downto 0)))); 
 
   end process;
+
+	-- bitfield fine rotate: shift(38:0) * 2^(7-k), bits 38:7 = shift(k+31:k)
+	process (bf_shift)
+	begin
+		bf_onehot <= (others => '0');
+		bf_onehot(7 - to_integer(unsigned(bf_shift(2 downto 0)))) <= '1';
+	end process;
+
+	bf_fine <= unsigned(shift(38 downto 0)) * bf_onehot;
+
+	-- same as the commented sll above: vector shifted left by bit_nr into 66 bits
+	process (bit_nr)
+	begin
+		bs_onehot <= (others => '0');
+		bs_onehot(to_integer(unsigned(bit_nr(3 downto 0)))) <= '1';
+	end process;
+
+	bs_fine <= unsigned(vector) * bs_onehot;
+
+	process (bit_nr, bs_fine)
+	begin
+		case bit_nr(5 downto 4) is
+			when "00" =>   result_bs <= "00000000000000000" & std_logic_vector(bs_fine);
+			when "01" =>   result_bs <= "0" & std_logic_vector(bs_fine) & X"0000";
+			when "10" =>   result_bs <= std_logic_vector(bs_fine(33 downto 0)) & X"00000000";
+			when others => result_bs <= std_logic_vector(bs_fine(17 downto 0)) & X"000000000000";
+		end case;
+	end process;
 
   
 ------------------------------------------------------------------------------
