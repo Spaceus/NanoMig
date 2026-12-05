@@ -26,15 +26,16 @@ set_false_path -from [get_cells {sysctrl/system_fastmem*}]
 set_false_path -from [get_cells {sysctrl/system_turbo*}]
 set_false_path -from [get_cells {sysctrl/system_volume*}]
 
-// the TG68K advances at most every second clk28 cycle (CPU_SLOW14 in
-// cpu_wrapper.v), so all its internal register to register paths are
-// true two cycle paths
-set_multicycle_path -from [get_regs {*cpu_inst_p/*}] -to [get_regs {*cpu_inst_p/*}] -setup -end 2
-set_multicycle_path -from [get_regs {*cpu_inst_p/*}] -to [get_regs {*cpu_inst_p/*}] -hold -end 1
+// The TG68K two cycle exceptions below are only valid with CPU_SLOW14 in
+// cpu_wrapper.v. CPU_SLOW14 is disabled (the cpu runs at full 28MHz), so
+// they are commented out: they would hide the real single cycle cpu paths.
+// Re-enable them only together with CPU_SLOW14.
+// set_multicycle_path -from [get_regs {*cpu_inst_p/*}] -to [get_regs {*cpu_inst_p/*}] -setup -end 2
+// set_multicycle_path -from [get_regs {*cpu_inst_p/*}] -to [get_regs {*cpu_inst_p/*}] -hold -end 1
 // the TG68K register file is distributed LUT ram, not covered by get_regs,
 // so additionally relax paths ending at any pin inside the cpu core
-set_multicycle_path -from [get_regs {*cpu_inst_p/*}] -to [get_pins {*cpu_inst_p/*/DI* *cpu_inst_p/*/AD* *cpu_inst_p/*/WRE}] -setup -end 2
-set_multicycle_path -from [get_regs {*cpu_inst_p/*}] -to [get_pins {*cpu_inst_p/*/DI* *cpu_inst_p/*/AD* *cpu_inst_p/*/WRE}] -hold -end 1
+// set_multicycle_path -from [get_regs {*cpu_inst_p/*}] -to [get_pins {*cpu_inst_p/*/DI* *cpu_inst_p/*/AD* *cpu_inst_p/*/WRE}] -setup -end 2
+// set_multicycle_path -from [get_regs {*cpu_inst_p/*}] -to [get_pins {*cpu_inst_p/*/DI* *cpu_inst_p/*/AD* *cpu_inst_p/*/WRE}] -hold -end 1
 // The hdmi audio sample words cross from the 48kHz audio clock into the pixel
 // clock domain through a toggle handshake: the data is written a full audio
 // period (~10us) before the synchronized toggle releases the capture, so the

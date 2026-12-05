@@ -117,6 +117,7 @@ set_option -cst_warn_to_error 1
 set_option -multi_boot 0
 set_option -mspi_jump 0
 set_option -loading_rate 70.000
+set_option -gen_text_timing_rpt 1
 set_option -place_option 1
 
 run all
