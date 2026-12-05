@@ -8,4 +8,3 @@ create_clock -name clk_flash -period 11.764 -waveform {0 5.882} [get_ports {mspi
 create_clock -name clk_85 -period 11.764 -waveform {0 5.882} [get_ports {O_sdram_clk}] -add
 create_clock -name clk_osc -period 20 -waveform {0 10} [get_ports {clk}] -add
 create_clock -name clk_28 -period 35.71 -waveform {0 17.85} [get_pins {clk_div_5/clkdiv_inst/CLKOUT}]
-create_clock -name clk_companion -period 50 -waveform {0 25} [get_ports {pmod_companion_clk}] -add

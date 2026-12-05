@@ -36,14 +36,12 @@ module top(
   output [1:0]	O_sdram_ba, // two banks
   output [1:0]	O_sdram_dqm, // 16/2
 
-  // give explicit directions for pmod1 as it's being used for the
-  // FPGA Companion and this allows for clock buffering. Clock glitches
-  // were observed when using inouts for the companion
-  input			pmod_companion_din,
-  output		pmod_companion_dout,
-  input			pmod_companion_clk,
-  input			pmod_companion_ss,
-  output		pmod_companion_intn,
+  // DB9 joystick/mouse port on PMOD1. This replaces the external
+  // FPGA Companion, so this build always uses the on-board BL616.
+  // js[0]=DB9 pin 1 (up / mouse V)    js[1]=DB9 pin 2 (down / mouse H)
+  // js[2]=DB9 pin 3 (left / mouse VQ) js[3]=DB9 pin 4 (right / mouse HQ)
+  // js[4]=DB9 pin 6 (fire 1 / LMB)    js[5]=DB9 pin 9 (fire 2 / RMB)
+  input [5:0]	js,
 
   // SD card slot
   output		sd_clk,
@@ -53,8 +51,7 @@ module top(
   output		jtagseln,
   input			bl616_jtagsel,
 
-  // SPI connection to on-board BL616. By default an external
-  // connection is used with a FPGA Companion
+  // SPI connection to on-board BL616
   input			spi_sclk,
   input			spi_csn,
   output		spi_dir,
@@ -67,6 +64,10 @@ module top(
   output [2:0]	tmds_d_n,
   output [2:0]	tmds_d_p
 );
+
+// physical dsub9 joystick & mouse port (active low inputs, internal pull-ups)
+// mapped to Amiga order: [fire2, fire1, up, down, left, right]
+wire [5:0] db9_joy = { !js[5], !js[4], !js[0], !js[1], !js[2], !js[3] };
 
 wire [1:0]	drv_leds;
 // wire floppy and hdd drive leds into a single one
@@ -113,7 +114,9 @@ wire	clk7n_en;
 
 // ========================== Startup control ===========================
 
-reg	spi_ext = 1'b0;       // set when the external SPI interface on PMOD is active
+// PMOD1 is used for the DB9 port, so the external companion is not
+// supported and the on-board BL616 is always used
+wire spi_ext = 1'b0;
 reg boot_button_detected = 1'b1;
 always @(posedge pll_lock)
   boot_button_detected <= user || reset;
@@ -162,31 +165,10 @@ wire spi_intn;
 assign spi_dir = spi_io_dout;
 assign spi_irqn = spi_intn;
 
-assign pmod_companion_dout = spi_io_dout;
-assign pmod_companion_intn = spi_intn;
-
-// by default the internal SPI is being used. Once there is
-// a select from the external spi, then the connection is
-// being switched
-always @(posedge clk_28m or negedge pll_lock) begin
-    if(!pll_lock || bl616_jtagsel)
-        spi_ext = 1'b0;
-    else begin
-        // spi_ext is activated once the Companion pin 3 (ss/csn) is
-        // driven low by the Companion. This means that a companion
-        // is connected and the FPGA switches its inputs to the
-        // companion. Until then the inputs of the internal BL616 are
-        // being used.
-        if(pmod_companion_ss == 1'b0)
-            spi_ext = 1'b1;
-    end
-end
-
-// switch between internal SPI connected to the on-board bl616
-// or to the external one possibly connected to a external FPGA Companion
-wire spi_io_din = spi_ext?pmod_companion_din:spi_dat;
-wire spi_io_ss = spi_ext?pmod_companion_ss:spi_csn;
-wire spi_io_clk = spi_ext?pmod_companion_clk:spi_sclk;
+// the on-board BL616 is the only MCU interface
+wire spi_io_din = spi_dat;
+wire spi_io_ss = spi_csn;
+wire spi_io_clk = spi_sclk;
 
 // interface to external MCU
 wire       mcu_sys_strobe;        // mcu message byte valid for sysctrl
@@ -309,7 +291,7 @@ hid hid (
 
         // input local db9 port events to be sent to MCU. Changes also trigger
         // an interrupt, so the MCU doesn't have to poll for joystick events
-        .db9_port( 6'b000000 ),
+        .db9_port( db9_joy ),
         .irq( hid_int ),
         .iack( hid_iack ),
 
@@ -399,10 +381,14 @@ osd_u8g2 osd_u8g2 (
 wire [14:0] audio_left;
 wire [14:0] audio_right;
 
-// map first HID/USB joystick into second amiga joystick port
-// wire in db9 joystick
-wire [7:0] joystick0 = osd_joy_swap ? hid_joy0 : hid_joy1;
-wire [7:0] joystick1 = osd_joy_swap ? hid_joy1 : hid_joy0;
+// map first HID/USB joystick and the DB9 port into the second amiga
+// joystick port (port 2). With joy swap enabled they move to port 1
+// (the mouse port) where a real Amiga mouse also works.
+wire [7:0] physical_port_1 = { hid_joy0[7:6], hid_joy0[5:0] | db9_joy };
+wire [7:0] physical_port_2 = hid_joy1;
+
+wire [7:0] joystick0 = osd_joy_swap ? physical_port_1 : physical_port_2;
+wire [7:0] joystick1 = osd_joy_swap ? physical_port_2 : physical_port_1;
 
 wire [23:1] cpu_a;
 wire cpu_as_n, cpu_lds_n, cpu_uds_n;

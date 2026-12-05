@@ -128,6 +128,25 @@ Change the target driver to WinUSB and click Replace Driver (or Install Driver).
   * Professional Filesystem 3 (PFS3) is recommended for HDDs. [PFS3](https://aminet.net/package/disk/misc/pfs3aio)
   * Use ADF-Opus to create and modify ADF images under Windows [ADFOpus2025](https://github.com/chironb/ADFOpus2025)
 
+## Tang Primer 25K DB9 joystick/mouse port
+
+In this fork the Primer 25K build uses PMOD1 as a DB9 port. External FPGA Companion support is removed for this board, so the on-board BL616 is always used.
+
+| PMOD1 pin | FPGA | DB9 pin | Joystick | Amiga mouse |
+|---|---|---|---|---|
+| 1 (IO0) | A11 | 1 | Up | V |
+| 2 (IO1) | A10 | 2 | Down | H |
+| 3 (IO2) | E11 | 3 | Left | VQ |
+| 4 (IO3) | E10 | 4 | Right | HQ |
+| 7 (IO4) | K11 | 6 | Fire 1 | Left button |
+| 8 (IO5) | L11 | 9 | Fire 2 | Right button |
+| 5/11 (GND) | - | 8 | GND | GND |
+| 6/12 (3.3V) | - | 7 | not needed | power |
+
+* **Never connect 5V to DB9 pin 7.** Use the PMOD 3.3V only. Most ball mice work at 3.3V; some optical mice need 5V and cannot be used.
+* By default the DB9 port is Amiga port 2 (joystick port). Enable *joystick swap* in the OSD to move it to port 1 (mouse port), where both an Amiga mouse and a joystick work (switches automatically like a real Amiga).
+* DB9 is not designed for hot plugging. Power off before changing devices.
+
 ## Rigid Disk Block Info
 Please make sure to use RDB (Rigid Disk Block) images with a **Start Offset 0**.  
 If unallocated space is present before the RDB, the HDF image won't be recognized.
